@@ -28,8 +28,9 @@ def is_supported_url(url: str) -> bool:
 def download_video(url: str, output_dir: Path) -> str | None:
     """Download best quality video without re-encoding."""
     ydl_opts = {
-        # Single-file best quality (no merge needed, no ffmpeg required)
-        "format": "best[ext=mp4]/best",
+        # Best video + best audio, merged into mp4 (requires ffmpeg)
+        "format": "bestvideo+bestaudio/best",
+        "merge_output_format": "mp4",
         "outtmpl": str(output_dir / "%(id)s.%(ext)s"),
         "postprocessors": [],
         "keepvideo": False,
