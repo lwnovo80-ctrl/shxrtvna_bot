@@ -3,14 +3,21 @@ import asyncio
 import logging
 from pathlib import Path
 
-from aiogram import Bot, Dispatcher, types, F
+from aiogram import Bot, Dispatcher, F
 from aiogram.filters import Command
 from aiogram.types import Message, FSInputFile
+from aiogram.webhook.aiohttp_server import SimpleRequestHandler, setup_application
+from aiohttp import web
 import yt_dlp
 
 # --- Config ---
-BOT_TOKEN = os.getenv("BOT_TOKEN", "9178824534:AAGAsg4MG-6rKm8IBLSa7xaWvWdyr37lfxc")
-DOWNLOAD_DIR = Path("downloads")
+BOT_TOKEN = os.environ["BOT_TOKEN"]
+WEBHOOK_HOST = os.environ["RENDER_EXTERNAL_URL"]  # Render avtomatik beradi
+WEBHOOK_PATH = f"/webhook/{BOT_TOKEN}"
+WEBHOOK_URL = f"{WEBHOOK_HOST}{WEBHOOK_PATH}"
+PORT = int(os.environ.get("PORT", 10000))
+
+DOWNLOAD_DIR = Path("/tmp/downloads")
 DOWNLOAD_DIR.mkdir(exist_ok=True)
 
 logging.basicConfig(level=logging.INFO)
@@ -26,9 +33,7 @@ def is_supported_url(url: str) -> bool:
 
 
 def download_video(url: str, output_dir: Path) -> str | None:
-    """Download best quality video without re-encoding."""
     ydl_opts = {
-        # Best video + best audio, merged into mp4 (requires ffmpeg)
         "format": "bestvideo+bestaudio/best",
         "merge_output_format": "mp4",
         "outtmpl": str(output_dir / "%(id)s.%(ext)s"),
@@ -40,13 +45,10 @@ def download_video(url: str, output_dir: Path) -> str | None:
     try:
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
             info = ydl.extract_info(url, download=True)
-            # Get the actual downloaded file path
             filename = ydl.prepare_filename(info)
-            # yt-dlp may change extension after merge
             path = Path(filename).with_suffix(".mp4")
             if path.exists():
                 return str(path)
-            # Fallback: search by video id
             video_id = info.get("id", "")
             for f in output_dir.glob(f"{video_id}.*"):
                 return str(f)
@@ -133,10 +135,31 @@ async def handle_link(message: Message):
         Path(file_path).unlink(missing_ok=True)
 
 
-async def main():
-    logger.info("Bot ishga tushdi...")
-    await dp.start_polling(bot)
+async def on_startup(bot: Bot):
+    await bot.set_webhook(WEBHOOK_URL)
+    logger.info("Webhook set: %s", WEBHOOK_URL)
+
+
+async def on_shutdown(bot: Bot):
+    await bot.delete_webhook()
+
+
+async def health(request):
+    return web.Response(text="OK")
+
+
+def main():
+    app = web.Application()
+    app.router.add_get("/", health)
+
+    SimpleRequestHandler(dispatcher=dp, bot=bot).register(app, path=WEBHOOK_PATH)
+    setup_application(app, dp, bot=bot)
+
+    dp.startup.register(on_startup)
+    dp.shutdown.register(on_shutdown)
+
+    web.run_app(app, host="0.0.0.0", port=PORT)
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    main()
