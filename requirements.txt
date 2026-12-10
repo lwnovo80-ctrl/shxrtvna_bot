@@ -1,4 +1,4 @@
 aiogram==3.13.1
 yt-dlp>=2024.11.4
 aiohttp>=3.9.0
-imageio[ffmpeg]>=2.34.0
+imageio-ffmpeg>=0.4.9

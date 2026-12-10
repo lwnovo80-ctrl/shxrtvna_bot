@@ -8,6 +8,7 @@ from aiogram.filters import Command
 from aiogram.types import Message, FSInputFile
 from aiogram.webhook.aiohttp_server import SimpleRequestHandler, setup_application
 from aiohttp import web
+import imageio_ffmpeg
 import yt_dlp
 
 # --- Config ---
@@ -19,6 +20,9 @@ PORT = int(os.environ.get("PORT", 10000))
 
 DOWNLOAD_DIR = Path("/tmp/downloads")
 DOWNLOAD_DIR.mkdir(exist_ok=True)
+
+# ffmpeg binary path from imageio-ffmpeg
+FFMPEG_PATH = imageio_ffmpeg.get_ffmpeg_exe()
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -37,6 +41,7 @@ def download_video(url: str, output_dir: Path) -> str | None:
         "format": "bestvideo+bestaudio/best",
         "merge_output_format": "mp4",
         "outtmpl": str(output_dir / "%(id)s.%(ext)s"),
+        "ffmpeg_location": FFMPEG_PATH,
         "postprocessors": [],
         "keepvideo": False,
         "quiet": True,
